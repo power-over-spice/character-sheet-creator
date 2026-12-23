@@ -45,7 +45,7 @@
       from { opacity: 0; transform: translateY(6px); }
       to { opacity: 1; transform: translateY(0); }
     }
-    .animate-fade { animation: fadeIn 0.18s ease-out forwards; }
+    .animate-fade { animation: fadeIn 0.14s ease-out forwards; will-change: transform, opacity; }
 
     /* Expandable feature accordions */
     details.dune-accordion > summary {
@@ -143,7 +143,7 @@
   <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-3 max-w-md sm:max-w-lg w-80 sm:w-[420px] pointer-events-none"></div>
 
   <!-- Custom Modal (Replaces alert / confirm & hosts Dossier / Dice Roller / Pop-out Editors) -->
-  <div id="modal-overlay" onclick="if(event.target===this) closeModal()" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="modal-overlay" onclick="if(event.target===this) closeModal()" class="fixed inset-0 z-50 hidden bg-black/80 flex items-center justify-center p-4">
     <div id="modal-card" class="dune-card rounded-2xl max-w-md w-full p-6 space-y-4 animate-fade max-h-[90vh] flex flex-col">
       <div class="flex items-center justify-between gap-2 shrink-0">
         <h3 id="modal-title" class="font-serif text-lg font-bold text-amber-400"></h3>
@@ -155,7 +155,7 @@
   </div>
 
   <!-- Portrait Expand Lightbox -->
-  <div id="portrait-lightbox" onclick="closePortraitLightbox()" class="fixed inset-0 z-50 hidden bg-black/85 backdrop-blur-sm flex items-center justify-center p-6">
+  <div id="portrait-lightbox" onclick="closePortraitLightbox()" class="fixed inset-0 z-50 hidden bg-black/88 flex items-center justify-center p-6">
     <div onclick="event.stopPropagation()" class="relative max-w-lg w-full dune-card rounded-2xl p-3 animate-fade">
       <button onclick="closePortraitLightbox()" class="absolute -top-3 -right-3 w-8 h-8 rounded-full bg-obsidian-900 border border-amber-500/50 text-amber-300 hover:bg-amber-500 hover:text-obsidian-950 font-bold text-sm shadow-lg transition">✕</button>
       <img id="portrait-lightbox-img" src="" alt="Character Portrait" class="w-full max-h-[75vh] object-contain rounded-xl bg-obsidian-950" />
@@ -1177,8 +1177,9 @@
       const conMod = getMod(getTotalAbility(char, 'CON'));
       const wisMod = getMod(getTotalAbility(char, 'WIS'));
       const equippedArmorEntry = (char.armors || []).find(a => a.equipped);
-      const armorName = equippedArmorEntry ? equippedArmorEntry.name : 'Unarmored';
-      const armor = DUNE_DATA.armors.find(a => a.name === armorName) || DUNE_DATA.armors[0];
+      const armor = equippedArmorEntry && equippedArmorEntry.isCustom
+        ? equippedArmorEntry
+        : (DUNE_DATA.armors.find(a => a.name === (equippedArmorEntry ? equippedArmorEntry.name : 'Unarmored')) || DUNE_DATA.armors[0]);
       const cls = DUNE_DATA.classes[char.className];
       const sub = cls && cls.subclasses[char.subclass];
 
@@ -1945,6 +1946,22 @@
       openModal(title, detailsHtml, [{ label: 'Close' }], 'max-w-md');
     }
 
+    function updateSolariDisplay(expanded) {
+      const disp = document.getElementById('solari-display-val');
+      if (!disp) return;
+      const char = getActiveChar();
+      const showExact = expanded || appState.solariPopoverOpen;
+      disp.textContent = showExact ? (Number(char.solari) || 0).toLocaleString() : formatSolari(char.solari);
+    }
+
+    function closeSolariPopover() {
+      if (!appState.solariPopoverOpen) return;
+      appState.solariPopoverOpen = false;
+      const pop = document.getElementById('solari-popover');
+      if (pop) pop.classList.add('hidden');
+      updateSolariDisplay(false);
+    }
+
     function toggleSolariPopover() {
       appState.solariPopoverOpen = !appState.solariPopoverOpen;
       const pop = document.getElementById('solari-popover');
@@ -1955,6 +1972,7 @@
           if (inp) inp.focus();
         }
       }
+      updateSolariDisplay(appState.solariPopoverOpen);
     }
 
     function applySolariDelta(sign) {
@@ -1964,8 +1982,7 @@
       const char = getActiveChar();
       char.solari = Math.max(0, (char.solari || 0) + (sign * raw));
       saveState();
-      const disp = document.getElementById('solari-display-val');
-      if (disp) disp.textContent = formatSolari(char.solari);
+      updateSolariDisplay(true);
       if (inp) inp.value = '';
     }
 
@@ -2511,6 +2528,121 @@
       char.customWeapons.splice(idx, 1);
       saveState();
       refreshSheetTabBody();
+    }
+
+    function openAddCustomArmorModal() {
+      const bodyHtml = `
+        <div class="space-y-3 text-xs">
+          <div>
+            <label class="block text-[10px] uppercase text-amber-400 mb-1">Armor Name</label>
+            <input id="ca-name" type="text" placeholder="e.g., Fremen Reinforced Stillsuit" class="w-full bg-obsidian-950 border border-stone-700 rounded-lg px-3 py-2 text-stone-100" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[10px] uppercase text-stone-400 mb-1">Category</label>
+              <select id="ca-cat" class="w-full bg-obsidian-950 border border-stone-700 rounded-lg px-2.5 py-2 text-stone-100">
+                <option value="Light">Light Armor</option>
+                <option value="Medium">Medium Armor</option>
+                <option value="Heavy">Heavy Armor</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] uppercase text-stone-400 mb-1">Base AC</label>
+              <input id="ca-ac" type="number" min="10" max="25" value="12" class="w-full bg-obsidian-950 border border-stone-700 rounded-lg px-2.5 py-2 text-stone-100" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2 items-center">
+            <div>
+              <label class="block text-[10px] uppercase text-stone-400 mb-1">Value (Solari)</label>
+              <input id="ca-price" type="number" min="0" value="0" class="w-full bg-obsidian-950 border border-stone-700 rounded-lg px-2.5 py-2 text-stone-100" />
+            </div>
+            <label class="inline-flex items-center gap-2 text-xs text-stone-300 cursor-pointer select-none pt-4">
+              <input id="ca-stealth" type="checkbox" class="accent-amber-500" />
+              <span>Stealth Disadvantage</span>
+            </label>
+          </div>
+          <div>
+            <label class="block text-[10px] uppercase text-stone-400 mb-1">Notes / Properties</label>
+            <input id="ca-notes" type="text" placeholder="Optional details..." class="w-full bg-obsidian-950 border border-stone-700 rounded-lg px-3 py-2 text-stone-100" />
+          </div>
+        </div>
+      `;
+      openModal('Add Custom Armor', bodyHtml, [
+        { label: 'Cancel' },
+        {
+          label: 'Add Armor',
+          cls: 'px-4 py-2 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-obsidian-950',
+          onClick: () => {
+            const name = document.getElementById('ca-name')?.value.trim();
+            if (!name) return;
+            const category = document.getElementById('ca-cat')?.value || 'Light';
+            const baseAC = Math.max(10, Math.min(25, parseInt(document.getElementById('ca-ac')?.value, 10) || 12));
+            const dexCap = category === 'Light' ? null : (category === 'Medium' ? 2 : 0);
+            const stealthDis = Boolean(document.getElementById('ca-stealth')?.checked);
+            const price = Math.max(0, parseInt(document.getElementById('ca-price')?.value, 10) || 0);
+            const notes = document.getElementById('ca-notes')?.value.trim() || '';
+            const char = getActiveChar();
+            const anyEquipped = (char.armors || []).some(a => a.equipped);
+            char.armors.push({
+              name,
+              isCustom: true,
+              category,
+              baseAC,
+              dexCap,
+              stealthDis,
+              price,
+              notes,
+              equipped: !anyEquipped
+            });
+            saveState();
+            refreshSheetACUI(char);
+            refreshSheetTabBody();
+          }
+        }
+      ]);
+    }
+
+    function openAddCustomGearModal() {
+      const bodyHtml = `
+        <div class="space-y-3 text-xs">
+          <div>
+            <label class="block text-[10px] uppercase text-amber-400 mb-1">Item Name</label>
+            <input id="cg-name" type="text" placeholder="e.g., Fremkit, Thumper, Sapho Vial" class="w-full bg-obsidian-950 border border-stone-700 rounded-lg px-3 py-2 text-stone-100" />
+          </div>
+          <div class="grid grid-cols-2 gap-2 items-center">
+            <div>
+              <label class="block text-[10px] uppercase text-stone-400 mb-1">Quantity</label>
+              <input id="cg-qty" type="number" min="1" value="1" class="w-full bg-obsidian-950 border border-stone-700 rounded-lg px-2.5 py-2 text-stone-100" />
+            </div>
+            <label class="inline-flex items-center gap-2 text-xs text-stone-300 cursor-pointer select-none pt-4">
+              <input id="cg-equippable" type="checkbox" class="accent-amber-500" />
+              <span>Equippable Item</span>
+            </label>
+          </div>
+          <div>
+            <label class="block text-[10px] uppercase text-stone-400 mb-1">Details / Notes</label>
+            <textarea id="cg-notes" rows="3" placeholder="Shown when clicking the item..." class="w-full bg-obsidian-950 border border-stone-700 rounded-lg p-2.5 text-stone-100"></textarea>
+          </div>
+        </div>
+      `;
+      openModal('Add Custom Equipment', bodyHtml, [
+        { label: 'Cancel' },
+        {
+          label: 'Add Item',
+          cls: 'px-4 py-2 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-obsidian-950',
+          onClick: () => {
+            const name = document.getElementById('cg-name')?.value.trim();
+            if (!name) return;
+            const qty = Math.max(1, parseInt(document.getElementById('cg-qty')?.value, 10) || 1);
+            const notes = document.getElementById('cg-notes')?.value.trim() || '';
+            const equippable = Boolean(document.getElementById('cg-equippable')?.checked);
+            const char = getActiveChar();
+            char.gearItems.push({ name, qty, notes, equippable, equipped: false });
+            saveState();
+            refreshSheetTabBody();
+          }
+        }
+      ]);
     }
 
     function addGearItem() {
@@ -3680,8 +3812,10 @@
         return `
           <div class="space-y-4">
             <!-- Solari Compact Display + Pop-out Adjuster -->
-            <div class="relative inline-block">
+            <div id="solari-wrapper" class="relative inline-block">
               <button type="button" onclick="toggleSolariPopover()"
+                onmouseenter="updateSolariDisplay(true)"
+                onmouseleave="updateSolariDisplay(false)"
                 class="flex items-center gap-2.5 bg-obsidian-950/90 hover:bg-obsidian-900 border border-amber-500/35 hover:border-amber-400 rounded-xl px-3.5 py-2 transition">
                 <svg class="w-6 h-6 text-amber-400 shrink-0" viewBox="0 0 24 24" fill="currentColor">
                   <ellipse cx="9" cy="17" rx="5.5" ry="2.2" opacity="0.85" />
@@ -3690,7 +3824,7 @@
                   <ellipse cx="15" cy="13.5" rx="5" ry="2" />
                   <ellipse cx="12" cy="10.8" rx="5" ry="2" />
                 </svg>
-                <span id="solari-display-val" class="font-serif text-lg font-bold text-stone-100 leading-none">${formatSolari(char.solari)}</span>
+                <span id="solari-display-val" class="font-serif text-lg font-bold text-stone-100 leading-none">${appState.solariPopoverOpen ? (Number(char.solari) || 0).toLocaleString() : formatSolari(char.solari)}</span>
               </button>
 
               <!-- Pop-out Dialog Below Solari Display -->
@@ -3710,25 +3844,28 @@
             <div class="bg-obsidian-950/70 border border-stone-800 rounded-xl p-3 space-y-2.5">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-xs font-bold uppercase tracking-wider text-amber-400">Armor</span>
-                <select onchange="if(this.value){ addArmorToInventory(this.value); this.value=''; }"
-                  class="bg-obsidian-900 border border-stone-700 rounded-lg px-2 py-1 text-[11px] text-stone-200">
-                  <option value="">+ Add Armor...</option>
-                  ${DUNE_DATA.armors.filter(a => a.category !== 'None').map(a => `<option value="${escapeHtml(a.name)}">${escapeHtml(a.name)}</option>`).join('')}
-                </select>
+                <div class="flex items-center gap-1.5">
+                  <select onchange="if(this.value){ addArmorToInventory(this.value); this.value=''; }"
+                    class="bg-obsidian-900 border border-stone-700 rounded-lg px-2 py-1 text-[11px] text-stone-200">
+                    <option value="">+ Standard Armor...</option>
+                    ${DUNE_DATA.armors.filter(a => a.category !== 'None').map(a => `<option value="${escapeHtml(a.name)}">${escapeHtml(a.name)}</option>`).join('')}
+                  </select>
+                  <button onclick="openAddCustomArmorModal()" class="px-2 py-1 rounded-lg bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-300 text-[11px] font-semibold">+ Custom</button>
+                </div>
               </div>
               <div class="space-y-1.5">
                 ${(char.armors || []).length === 0
                   ? '<div class="text-xs text-stone-500 italic">No armor carried (Unarmored).</div>'
                   : char.armors.map((entry, idx) => {
-                      const a = DUNE_DATA.armors.find(x => x.name === entry.name);
+                      const a = entry.isCustom ? entry : DUNE_DATA.armors.find(x => x.name === entry.name);
                       if (!a) return '';
-                      const detailHtml = `<div class='space-y-1.5 text-xs'><div><b>Category:</b> ${escapeHtml(a.category)} Armor</div><div><b>Base AC:</b> ${a.baseAC}${a.dexCap === 2 ? ' + DEX (max 2)' : a.dexCap === null ? ' + DEX' : ''}</div><div><b>Stealth Disadvantage:</b> ${a.stealthDis ? 'Yes' : 'No'}</div><div><b>Value:</b> ${a.price.toLocaleString()} Solari</div></div>`;
+                      const detailHtml = `<div class='space-y-1.5 text-xs'><div><b>Category:</b> ${escapeHtml(a.category)} Armor</div><div><b>Base AC:</b> ${a.baseAC}${a.dexCap === 2 ? ' + DEX (max 2)' : a.dexCap === null ? ' + DEX' : ''}</div><div><b>Stealth Disadvantage:</b> ${a.stealthDis ? 'Yes' : 'No'}</div><div><b>Value:</b> ${(a.price || 0).toLocaleString()} Solari</div>${a.notes ? `<div><b>Notes:</b> ${escapeHtml(a.notes)}</div>` : ''}</div>`;
                       return `
-                        <div class="flex items-center justify-between gap-2 bg-obsidian-900/80 border border-stone-800 rounded px-2.5 py-1.5 text-xs">
+                        <div class="flex items-center justify-between gap-2 bg-obsidian-900/80 border ${entry.isCustom ? 'border-cyan-800/40' : 'border-stone-800'} rounded px-2.5 py-1.5 text-xs">
                           <div class="flex items-center gap-2 min-w-0">
                             ${renderEquipShirtBtn(entry.equipped, `toggleArmorEquip(${idx})`)}
                             <button type="button" onclick="openItemDetailModal('${escapeHtml(a.name)}', \`${detailHtml}\`)"
-                              class="text-stone-100 hover:text-amber-300 font-semibold truncate text-left transition">${escapeHtml(a.name)}</button>
+                              class="${entry.isCustom ? 'text-cyan-200' : 'text-stone-100'} hover:text-amber-300 font-semibold truncate text-left transition">${escapeHtml(a.name)}</button>
                           </div>
                           <button onclick="removeArmorFromInventory(${idx})" class="text-stone-500 hover:text-rose-400 text-xs shrink-0">✕</button>
                         </div>
@@ -3789,22 +3926,14 @@
             <div class="bg-obsidian-950/70 border border-stone-800 rounded-xl p-3 space-y-2.5">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-xs font-bold uppercase tracking-wider text-amber-400">Equipment & Items</span>
-                <select onchange="if(this.value){ addStandardGearToInventory(this.value); this.value=''; }"
-                  class="bg-obsidian-900 border border-stone-700 rounded-lg px-2 py-1 text-[11px] text-stone-200">
-                  <option value="">+ Standard Gear...</option>
-                  ${DUNE_DATA.standardGear.map(g => `<option value="${escapeHtml(g.name)}">${escapeHtml(g.name)}</option>`).join('')}
-                </select>
-              </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <input id="new-gear-input" type="text" placeholder="Custom item name..." onkeydown="if(event.key==='Enter') addGearItem()"
-                  class="flex-1 min-w-[130px] bg-obsidian-900 border border-stone-700 rounded-lg px-2.5 py-1.5 text-xs text-stone-100" />
-                <input id="new-gear-notes" type="text" placeholder="Details (shown on click)" onkeydown="if(event.key==='Enter') addGearItem()"
-                  class="flex-1 min-w-[120px] bg-obsidian-900 border border-stone-700 rounded-lg px-2.5 py-1.5 text-xs text-stone-100" />
-                <label class="inline-flex items-center gap-1 text-[11px] text-stone-300 cursor-pointer select-none">
-                  <input id="new-gear-equippable" type="checkbox" class="accent-amber-500" />
-                  <span>Equippable</span>
-                </label>
-                <button onclick="addGearItem()" class="px-3 py-1.5 rounded-lg bg-amber-600/25 hover:bg-amber-600/40 border border-amber-500/40 text-amber-300 text-xs font-semibold">Add</button>
+                <div class="flex items-center gap-1.5">
+                  <select onchange="if(this.value){ addStandardGearToInventory(this.value); this.value=''; }"
+                    class="bg-obsidian-900 border border-stone-700 rounded-lg px-2 py-1 text-[11px] text-stone-200">
+                    <option value="">+ Standard Gear...</option>
+                    ${DUNE_DATA.standardGear.map(g => `<option value="${escapeHtml(g.name)}">${escapeHtml(g.name)}</option>`).join('')}
+                  </select>
+                  <button onclick="openAddCustomGearModal()" class="px-2 py-1 rounded-lg bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-300 text-[11px] font-semibold">+ Custom</button>
+                </div>
               </div>
               <div class="space-y-1.5">
                 ${char.gearItems.length === 0 ? '<div class="text-xs text-stone-500 italic">Pack is empty.</div>' : char.gearItems.map((item, idx) => {
@@ -4343,6 +4472,12 @@
         }
       }
     }
+
+    document.addEventListener('click', function (e) {
+      if (appState.solariPopoverOpen && !e.target.closest('#solari-wrapper')) {
+        closeSolariPopover();
+      }
+    });
 
     window.onload = function () {
       loadState();
